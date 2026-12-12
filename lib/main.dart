@@ -1,9 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'favorites.dart';
+import 'theme/colors.dart';
+import 'theme/spacing.dart';
+import 'theme/theme.dart';
+import 'theme/typography.dart';
+import 'widgets/block_button.dart';
+import 'widgets/pixel_art.dart';
 
 const control = MethodChannel('quickconnect/control');
 const events = EventChannel('quickconnect/state');
@@ -12,7 +19,14 @@ const releaseRepository = String.fromEnvironment(
   'QUICKCONNECT_RELEASE_REPOSITORY',
 );
 
-void main() => runApp(const QuickConnect());
+void main() {
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'Pixelify Sans',
+    ], await rootBundle.loadString('licenses/PixelifySans-OFL.txt'));
+  });
+  runApp(const QuickConnect());
+}
 
 class QuickConnect extends StatefulWidget {
   const QuickConnect({super.key});
@@ -215,34 +229,31 @@ class _QuickConnectState extends State<QuickConnect> {
   @override
   Widget build(BuildContext context) {
     final dark = favorites?.dark ?? true;
-    final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xff81cc55),
-      brightness: dark ? Brightness.dark : Brightness.light,
-    );
     return MaterialApp(
       title: appName,
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: messenger,
       navigatorKey: navigator,
-      theme: ThemeData(
-        colorScheme: scheme,
-        scaffoldBackgroundColor: dark ? const Color(0xff111611) : null,
-        useMaterial3: true,
-      ),
+      theme: buildTheme(dark ? AppColors.dark : AppColors.light),
+      themeAnimationDuration: Duration.zero,
       home: Builder(builder: home),
     );
   }
 
   Widget home(BuildContext context) {
     final data = favorites;
-    final theme = Theme.of(context);
+    final c = context.colors;
     final phase = status['phase'];
     final busy = sending || phase == 'STARTING' || phase == 'STOPPING';
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'QuickConnect',
-          style: TextStyle(fontWeight: FontWeight.w800),
+        titleSpacing: Space.page,
+        title: const Row(
+          children: [
+            GrassBlockIcon(size: 22),
+            SizedBox(width: Space.m),
+            Text('QuickConnect'),
+          ],
         ),
         actions: [
           IconButton(
@@ -255,26 +266,31 @@ class _QuickConnectState extends State<QuickConnect> {
             icon: const Icon(Icons.settings_outlined),
             onPressed: data == null ? null : () => settings(context, data),
           ),
+          const SizedBox(width: Space.s),
         ],
       ),
       body: tab == 1
-          ? networkLog()
+          ? networkLog(context)
           : SafeArea(
               bottom: false,
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 650),
+                  constraints: const BoxConstraints(maxWidth: Space.maxWidth),
                   child: data == null
                       ? loadError == null
-                            ? const Center(child: CircularProgressIndicator())
+                            ? Center(child: PixelLoader(color: c.grass))
                             : Center(
                                 child: Padding(
-                                  padding: const EdgeInsets.all(20),
+                                  padding: const EdgeInsets.all(Space.xl),
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Text(loadError!),
-                                      TextButton(
+                                      Text(
+                                        loadError!,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                      const SizedBox(height: Space.m),
+                                      OutlinedButton(
                                         onPressed: load,
                                         child: const Text('Erneut versuchen'),
                                       ),
@@ -283,54 +299,55 @@ class _QuickConnectState extends State<QuickConnect> {
                                 ),
                               )
                       : ListView(
-                          padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+                          padding: const EdgeInsets.fromLTRB(
+                            Space.page,
+                            Space.xs,
+                            Space.page,
+                            Space.xl,
+                          ),
                           children: [
                             Text(
-                              'BEDROCK\nQUICKCONNECT',
-                              style: theme.textTheme.headlineLarge?.copyWith(
-                                color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.w900,
-                                height: .98,
-                                letterSpacing: 1.4,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
                               'Verbinde deine Xbox mit deinen Lieblingsservern.',
+                              style: TextStyle(color: c.muted),
                             ),
-                            const SizedBox(height: 18),
-                            if (phase != null &&
-                                (active ||
-                                    (status['detail'] as String? ?? '')
-                                        .isNotEmpty))
-                              statusPanel(context),
+                            const SizedBox(height: Space.l),
+                            connectionCard(context),
+                            const SizedBox(height: Space.xxl),
                             Row(
                               children: [
                                 Expanded(
                                   child: Text(
                                     'DEINE SERVER',
-                                    style: theme.textTheme.titleSmall,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(color: c.muted),
                                   ),
                                 ),
                                 IconButton(
                                   tooltip: 'Favoriten zuerst, dann nach Name sortieren',
-                                  onPressed: () => update(data.sort),
+                                  onPressed: data.servers.length < 2
+                                      ? null
+                                      : () => update(data.sort),
                                   icon: const Icon(Icons.sort),
                                 ),
-                                IconButton.filledTonal(
+                                const SizedBox(width: Space.xs),
+                                IconButton.filled(
                                   tooltip: 'Server hinzufügen',
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: c.grass,
+                                    foregroundColor: c.onGrass,
+                                  ),
                                   onPressed: () => edit(context, data),
                                   icon: const Icon(Icons.add),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: Space.s),
                             if (data.servers.isEmpty)
-                              const Text(
-                                'Tippe auf +, um einen Server hinzuzufügen.',
-                              ),
+                              emptyServers(context, data),
                             for (final server in data.servers)
-                              serverCard(context, data, server),
+                              serverTile(context, data, server),
                           ],
                         ),
                 ),
@@ -341,113 +358,153 @@ class _QuickConnectState extends State<QuickConnect> {
         children: [
           if (tab == 0 && data != null)
             SafeArea(
-              minimum: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+              top: false,
+              bottom: false,
+              minimum: const EdgeInsets.fromLTRB(
+                Space.page,
+                Space.s,
+                Space.page,
+                Space.m,
+              ),
               child: Center(
                 heightFactor: 1,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 620),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 58,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.all(Radius.circular(9)),
-                        ),
-                      ),
-                      onPressed: busy || (!active && target == null)
-                          ? null
-                          : toggle,
-                      icon: Icon(active ? Icons.stop : Icons.play_arrow),
-                      label: Text(
-                        active ? 'VERBINDUNG STOPPEN' : 'VERBINDUNG STARTEN',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: .8,
-                        ),
-                      ),
-                    ),
+                  constraints: const BoxConstraints(maxWidth: Space.maxWidth),
+                  child: BlockButton(
+                    danger: active,
+                    busy: busy,
+                    onPressed: !active && target == null ? null : toggle,
+                    icon: active
+                        ? Icons.stop_rounded
+                        : Icons.play_arrow_rounded,
+                    label: active ? 'VERBINDUNG STOPPEN' : 'VERBINDUNG STARTEN',
                   ),
                 ),
               ),
             ),
-          NavigationBar(
-            selectedIndex: tab,
-            onDestinationSelected: (value) => setState(() => tab = value),
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.dns_outlined),
-                label: 'Server',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.receipt_long_outlined),
-                label: 'Netzwerk-Log',
-              ),
-            ],
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: c.surface,
+              border: Border(top: BorderSide(color: c.line)),
+            ),
+            child: NavigationBar(
+              selectedIndex: tab,
+              onDestinationSelected: (value) => setState(() => tab = value),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.dns_outlined),
+                  selectedIcon: Icon(Icons.dns),
+                  label: 'Server',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.receipt_long_outlined),
+                  selectedIcon: Icon(Icons.receipt_long),
+                  label: 'Netzwerk-Log',
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget networkLog() {
+  Widget networkLog(BuildContext context) {
+    final c = context.colors;
     final entries =
         (status['log'] as List?)?.whereType<String>().toList() ?? [];
     return SafeArea(
       bottom: false,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 650),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Verbindungsereignisse mit Zeit seit Sitzungsstart. Server- und IP-Adressen fehlen im kopierten Log.',
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: entries.isEmpty
-                          ? null
-                          : () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: entries.join('\n')),
-                              );
-                              message('Netzwerk-Log kopiert.');
-                            },
-                      icon: const Icon(Icons.copy_outlined),
-                      label: const Text('Logs kopieren'),
-                    ),
-                  ],
+          constraints: const BoxConstraints(maxWidth: Space.maxWidth),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Space.page,
+              Space.xs,
+              Space.page,
+              Space.l,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Verbindungsereignisse mit Zeit seit Sitzungsstart. Server- und IP-Adressen fehlen im kopierten Log.',
+                  style: TextStyle(color: c.muted),
                 ),
-              ),
-              Expanded(
-                child: entries.isEmpty
-                    ? const Center(
-                        child: Text('Noch keine Verbindungsereignisse.'),
-                      )
-                    : ListView.separated(
-                        reverse: true,
-                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-                        itemCount: entries.length,
-                        separatorBuilder: (_, _) => const Divider(),
-                        itemBuilder: (_, index) =>
-                            SelectableText(entries[entries.length - index - 1]),
-                      ),
-              ),
-            ],
+                const SizedBox(height: Space.m),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: entries.isEmpty
+                        ? null
+                        : () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: entries.join('\n')),
+                            );
+                            message('Netzwerk-Log kopiert.');
+                          },
+                    icon: const Icon(Icons.copy_outlined, size: 18),
+                    label: const Text('Logs kopieren'),
+                  ),
+                ),
+                const SizedBox(height: Space.l),
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(Radii.card),
+                      border: Border.all(color: c.line),
+                    ),
+                    child: entries.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                PixelDot(color: c.line, size: 12),
+                                const SizedBox(height: Space.m),
+                                Text(
+                                  'Noch keine Verbindungsereignisse.',
+                                  style: TextStyle(color: c.muted),
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView.separated(
+                            reverse: true,
+                            padding: const EdgeInsets.symmetric(
+                              vertical: Space.s,
+                            ),
+                            itemCount: entries.length,
+                            separatorBuilder: (_, _) => const Divider(),
+                            itemBuilder: (_, index) => Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: Space.m,
+                                vertical: Space.s,
+                              ),
+                              child: SelectableText(
+                                entries[entries.length - index - 1],
+                                style: AppType.data.copyWith(
+                                  fontSize: 13,
+                                  color: c.text,
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget statusPanel(BuildContext context) {
-    final labels = {
+  Widget connectionCard(BuildContext context) {
+    final c = context.colors;
+    final phase = status['phase'] as String?;
+    const labels = {
       'STARTING': 'LAN-Dienst startet',
       'WAITING': 'Warte auf Bedrock-Verbindung',
       'CONNECTED': 'Bedrock-Client verbunden',
@@ -457,116 +514,406 @@ class _QuickConnectState extends State<QuickConnect> {
       'ERROR': 'Verbindung fehlgeschlagen',
       'IDLE': 'LAN-Dienst inaktiv',
     };
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
+    final waiting = const {
+      'STARTING',
+      'WAITING',
+      'TRANSFER',
+      'STOPPING',
+    }.contains(phase);
+    final tone = switch (phase) {
+      'CONNECTED' => c.grass,
+      'ERROR' => c.redstone,
+      _ when waiting => c.gold,
+      _ when active => c.grass,
+      _ => c.muted,
+    };
+    final server = target;
+    final remote = status['target'] as String? ?? '';
+    final ip = status['ip'] as String? ?? '';
+    final detail = status['detail'] as String? ?? '';
+
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(Radii.card),
+          border: Border.all(color: c.line),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(Radii.card),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const GrassEdge(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Space.l,
+                  Space.s,
+                  Space.l,
+                  Space.l,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        waiting
+                            ? PixelLoader(color: tone, size: 6)
+                            : PixelDot(color: tone),
+                        const SizedBox(width: Space.s),
+                        Flexible(
+                          child: Text(
+                            phase == null
+                                ? 'Bereit zum Verbinden'
+                                : labels[phase] ?? 'LAN-Dienst',
+                            style: AppType.pixel(
+                              15,
+                              weight: FontWeight.w600,
+                              color: tone == c.muted ? c.text : tone,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: Space.m),
+                    Text(
+                      server?.name ?? 'Kein Server gewählt',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -.2,
+                        color: c.text,
+                      ),
+                    ),
+                    const SizedBox(height: Space.xs),
+                    Text(
+                      active && remote.isNotEmpty
+                          ? remote
+                          : server?.address ?? 'Wähle unten einen Server aus.',
+                      style: AppType.data.copyWith(color: c.muted),
+                    ),
+                    if (ip.isNotEmpty || detail.isNotEmpty)
+                      const SizedBox(height: Space.s),
+                    if (ip.isNotEmpty)
+                      Text(
+                        'WLAN · $ip',
+                        style: AppType.data.copyWith(color: c.muted),
+                      ),
+                    if (detail.isNotEmpty)
+                      Text(
+                        detail,
+                        style: TextStyle(
+                          color: phase == 'ERROR' ? c.redstone : c.muted,
+                        ),
+                      ),
+                    if (active) ...[
+                      const SizedBox(height: Space.l),
+                      xboxSteps(context),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget xboxSteps(BuildContext context) {
+    final c = context.colors;
+    const steps = [
+      'Minecraft',
+      'Spielen',
+      'Freunde oder Welten',
+      'LAN-Spiele',
+      'Bedrock QuickConnect',
+    ];
+    return Semantics(
+      label: 'Xbox: Minecraft → Spielen → Freunde oder Welten → LAN-Spiele → Bedrock QuickConnect',
+      excludeSemantics: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(Space.m),
+        decoration: BoxDecoration(
+          color: c.raised,
+          borderRadius: BorderRadius.circular(Radii.block),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              labels[status['phase']] ?? 'LAN-Dienst',
-              style: Theme.of(context).textTheme.titleMedium,
+              'Auf der Xbox',
+              style: AppType.pixel(13, color: c.muted, letterSpacing: .8),
             ),
-            if (status['target'] case final String target
-                when target.isNotEmpty)
-              Text(target),
-            if (status['ip'] case final String ip when ip.isNotEmpty)
-              Text('WLAN · $ip'),
-            if (status['detail'] case final String detail
-                when detail.isNotEmpty)
-              Text(detail),
-            if (active)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text(
-                  'Xbox: Minecraft → Spielen → Freunde oder Welten → LAN-Spiele → Bedrock QuickConnect',
-                ),
-              ),
+            const SizedBox(height: Space.s),
+            Wrap(
+              spacing: Space.xs,
+              runSpacing: Space.s,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (var i = 0; i < steps.length; i++) ...[
+                  if (i > 0)
+                    Icon(Icons.chevron_right, size: 16, color: c.muted),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Space.s,
+                      vertical: Space.xs,
+                    ),
+                    decoration: BoxDecoration(
+                      color: i == steps.length - 1 ? c.grass : c.surface,
+                      borderRadius: BorderRadius.circular(Radii.block),
+                      border: Border.all(
+                        color: i == steps.length - 1 ? c.grass : c.line,
+                      ),
+                    ),
+                    child: Text(
+                      steps[i],
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: i == steps.length - 1 ? c.onGrass : c.text,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget serverCard(BuildContext context, Favorites data, Server server) {
-    final isSelected = selected == server.id;
-    final colors = Theme.of(context).colorScheme;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 9),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(9),
-        side: BorderSide(
-          color: isSelected ? colors.primary : colors.outlineVariant,
-          width: isSelected ? 2 : 1,
-        ),
+  Widget emptyServers(BuildContext context, Favorites data) {
+    final c = context.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.l,
+        vertical: Space.xl,
       ),
-      child: ListTile(
-        selected: isSelected,
-        onTap: () => update(() {
-          selected = server.id;
-          data.last = server.id;
-        }),
-        leading: SizedBox(
-          width: 38,
-          child: Center(
-            child: server.icon.isEmpty
-                ? Icon(
-                    isSelected ? Icons.check_box : Icons.view_in_ar,
-                    color: colors.primary,
-                  )
-                : Text(server.icon, maxLines: 1, overflow: TextOverflow.clip),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Radii.card),
+        border: Border.all(color: c.line, width: 1.5),
+      ),
+      child: Column(
+        children: [
+          const GrassBlockIcon(size: 40),
+          const SizedBox(height: Space.m),
+          Text(
+            'Noch keine Server',
+            style: AppType.pixel(18, weight: FontWeight.w700, color: c.text),
           ),
-        ),
-        title: Text(
-          server.name,
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: Text(
-          [
-            server.address,
-            if (data.primary == server.id) 'Standardserver',
-            if (server.description.isNotEmpty) server.description,
-          ].join('\n'),
-        ),
-        trailing: PopupMenuButton<String>(
-          tooltip: 'Server verwalten',
-          onSelected: (action) async {
-            if (action == 'edit') await edit(context, data, server);
-            if (action == 'default') update(() => data.primary = server.id);
-            if (action == 'delete' && context.mounted) {
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (dialog) => AlertDialog(
-                  title: const Text('Server löschen?'),
-                  content: Text(server.name),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialog, false),
-                      child: const Text('Abbrechen'),
+          const SizedBox(height: Space.xs),
+          Text(
+            'Tippe auf +, um einen Server hinzuzufügen.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: c.muted),
+          ),
+          const SizedBox(height: Space.l),
+          FilledButton.icon(
+            onPressed: () => edit(context, data),
+            icon: const Icon(Icons.add),
+            label: const Text('Server hinzufügen'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget serverTile(BuildContext context, Favorites data, Server server) {
+    final isSelected = selected == server.id;
+    final c = context.colors;
+    final isPrimary = data.primary == server.id;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.s),
+      child: Semantics(
+        selected: isSelected,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          decoration: BoxDecoration(
+            color: isSelected
+                ? Color.alphaBlend(c.grass.withValues(alpha: .08), c.surface)
+                : c.surface,
+            borderRadius: BorderRadius.circular(Radii.card),
+            border: Border.all(
+              color: isSelected ? c.grass : c.line,
+              width: isSelected ? 2 : 1,
+            ),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(Radii.card),
+              onTap: () => update(() {
+                selected = server.id;
+                data.last = server.id;
+              }),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  isSelected ? Space.m - 1 : Space.m,
+                  isSelected ? Space.m - 1 : Space.m,
+                  Space.xs,
+                  isSelected ? Space.m - 1 : Space.m,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: c.raised,
+                        borderRadius: BorderRadius.circular(Radii.block),
+                      ),
+                      child: server.icon.isEmpty
+                          ? const GrassBlockIcon(size: 26)
+                          : Text(
+                              server.icon,
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                              style: const TextStyle(fontSize: 22),
+                            ),
                     ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dialog, true),
-                      child: const Text('Löschen'),
+                    const SizedBox(width: Space.m),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  server.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              if (isPrimary) ...[
+                                const SizedBox(width: Space.s),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    border: Border.all(color: c.grass),
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                  child: Text(
+                                    'STANDARD',
+                                    style: AppType.pixel(
+                                      10,
+                                      color: c.grass,
+                                      letterSpacing: .8,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            server.address,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.data.copyWith(
+                              color: c.muted,
+                              fontSize: 13,
+                            ),
+                          ),
+                          if (server.description.isNotEmpty)
+                            Text(
+                              server.description,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: c.muted, fontSize: 13),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: Space.s),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: isSelected ? c.grass : Colors.transparent,
+                        borderRadius: BorderRadius.circular(3),
+                        border: Border.all(
+                          color: isSelected ? c.grass : c.line,
+                          width: 2,
+                        ),
+                      ),
+                      child: isSelected
+                          ? Icon(Icons.check, size: 15, color: c.onGrass)
+                          : null,
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Server verwalten',
+                      icon: Icon(Icons.more_vert, color: c.muted),
+                      onSelected: (action) async {
+                        if (action == 'edit') {
+                          await edit(context, data, server);
+                        }
+                        if (action == 'default') {
+                          update(() => data.primary = server.id);
+                        }
+                        if (action == 'delete' && context.mounted) {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (dialog) => AlertDialog(
+                              title: const Text('Server löschen?'),
+                              content: Text(server.name),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dialog, false),
+                                  child: const Text('Abbrechen'),
+                                ),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: c.redstone,
+                                    foregroundColor: c.onRedstone,
+                                  ),
+                                  onPressed: () => Navigator.pop(dialog, true),
+                                  child: const Text('Löschen'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed == true && mounted) {
+                            update(() {
+                              data.remove(server.id);
+                              if (selected == server.id) {
+                                selected = data.initialSelection;
+                              }
+                            });
+                          }
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'edit', child: Text('Bearbeiten')),
+                        PopupMenuItem(
+                          value: 'default',
+                          child: Text('Als Standard festlegen'),
+                        ),
+                        PopupMenuItem(value: 'delete', child: Text('Löschen')),
+                      ],
                     ),
                   ],
                 ),
-              );
-              if (confirmed == true && mounted)
-                update(() {
-                  data.remove(server.id);
-                  if (selected == server.id) selected = data.initialSelection;
-                });
-            }
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'edit', child: Text('Bearbeiten')),
-            PopupMenuItem(
-              value: 'default',
-              child: Text('Als Standard festlegen'),
+              ),
             ),
-            PopupMenuItem(value: 'delete', child: Text('Löschen')),
-          ],
+          ),
         ),
       ),
     );
@@ -603,9 +950,23 @@ class _QuickConnectState extends State<QuickConnect> {
           }
 
           return SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: Space.l),
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.page,
+                    0,
+                    Space.page,
+                    Space.s,
+                  ),
+                  child: Text(
+                    'Einstellungen',
+                    style: Theme.of(sheet).textTheme.titleLarge,
+                  ),
+                ),
                 SwitchListTile(
                   title: const Text('Dark Mode'),
                   value: data.dark,
@@ -624,12 +985,15 @@ class _QuickConnectState extends State<QuickConnect> {
                   value: data.autoStop,
                   onChanged: (value) => change(() => data.autoStop = value),
                 ),
+                const Divider(),
                 ListTile(
                   title: const Text('LAN-Netzwerkdiagnose'),
+                  trailing: const Icon(Icons.chevron_right),
                   onTap: () => diagnostics(sheet),
                 ),
                 ListTile(
                   title: const Text('Open-Source-Lizenzen'),
+                  trailing: const Icon(Icons.chevron_right),
                   onTap: () async {
                     final text = await rootBundle.loadString('THIRD-PARTY.md');
                     if (!sheet.mounted) return;
@@ -742,20 +1106,24 @@ class _ServerEditorState extends State<ServerEditor> {
             decoration: const InputDecoration(labelText: 'Name'),
             autofocus: true,
           ),
+          const SizedBox(height: Space.m),
           TextField(
             controller: host,
             decoration: const InputDecoration(labelText: 'Domain oder IPv4'),
             keyboardType: TextInputType.url,
           ),
+          const SizedBox(height: Space.m),
           TextField(
             controller: port,
             decoration: const InputDecoration(labelText: 'Port'),
             keyboardType: TextInputType.number,
           ),
+          const SizedBox(height: Space.m),
           TextField(
             controller: icon,
             decoration: const InputDecoration(labelText: 'Symbol (optional)'),
           ),
+          const SizedBox(height: Space.m),
           TextField(
             controller: description,
             decoration: const InputDecoration(
@@ -769,9 +1137,12 @@ class _ServerEditorState extends State<ServerEditor> {
             onChanged: (value) => setState(() => favorite = value),
           ),
           if (error != null)
-            Text(
-              error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            Padding(
+              padding: const EdgeInsets.only(top: Space.s),
+              child: Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
         ],
       ),

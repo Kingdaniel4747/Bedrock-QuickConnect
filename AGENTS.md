@@ -13,6 +13,8 @@ Projektkarte: Dokumente\brain\projects\Bedrock QuickConnect.md
 
 ## Architektur
 - `lib/`: Flutter-Oberfläche und Favoriten
+- `lib/theme/`: Farben, Schrift, Abstände, Material-Theme (einzige Quelle für Stilwerte)
+- `lib/widgets/`: Block-Knopf und Pixelgrafiken
 - `android/app/src/main/java/de/quickconnect/app/`: Vordergrunddienst, Update-Hinweis, Brücke zu Flutter
 - `engine/`: Go-Netzwerkteil (LAN-Erkennung, Bedrock-Transfer)
 - `engine/third_party/`: angepasste Fremdbibliotheken, Änderungen in TECHNIK.md

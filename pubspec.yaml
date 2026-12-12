@@ -14,5 +14,10 @@ flutter:
   uses-material-design: true
   assets:
     - THIRD-PARTY.md
+    - licenses/PixelifySans-OFL.txt
+  fonts:
+    - family: PixelifySans
+      fonts:
+        - asset: assets/fonts/PixelifySans.ttf
 
 
