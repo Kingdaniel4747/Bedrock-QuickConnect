@@ -1007,7 +1007,7 @@ class _QuickConnectState extends State<QuickConnect> {
                             onPressed: () => showLicensePage(
                               context: dialog,
                               applicationName: appName,
-                              applicationVersion: '0.1.3',
+                              applicationVersion: '0.2.0',
                             ),
                             child: const Text('Flutter-Lizenzen'),
                           ),
@@ -1017,7 +1017,7 @@ class _QuickConnectState extends State<QuickConnect> {
                   },
                 ),
                 const ListTile(
-                  title: Text('Version 0.1.3'),
+                  title: Text('Version 0.2.0'),
                   subtitle: Text('NetherNet · Bedrock-Protokoll 2225'),
                 ),
               ],
