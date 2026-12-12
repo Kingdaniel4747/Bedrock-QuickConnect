@@ -123,7 +123,9 @@ func waitForDiscovery(t *testing.T, ctx context.Context, client *discovery.Liste
 				if err := data.UnmarshalBinary(payload); err != nil {
 					t.Fatal(err)
 				}
-				if data.ServerName != "Bedrock QuickConnect" || data.ConnectionType != 4 || data.Nonce == "" {
+				// The Xbox only joins a LAN world that advertises its own protocol.
+				if data.ServerName != "Bedrock QuickConnect" || data.ConnectionType != 4 || data.Nonce == "" ||
+					data.Protocol != protocol.CurrentProtocol || data.Version != protocol.CurrentVersion {
 					t.Fatalf("invalid discovery metadata: %#v", data)
 				}
 				return strconv.FormatUint(id, 10)

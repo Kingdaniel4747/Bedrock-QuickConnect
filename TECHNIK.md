@@ -1,6 +1,8 @@
 # Protokollprüfung und Architektur
 
-Stand 4. November 2026.
+Stand 12. Dezember 2026.
+
+Version 0.2.1 unterstützt Minecraft 1.26.70 (Protokoll 2259). Mit 0.2.0 und älter brach der Xbox-Beitritt mit dem Fehler „Door“ ab, weil die App noch 1.26.60 (Protokoll 2225) anbot. Das Netzwerk-Log zeigte nach der Discovery keinen Verbindungsversuch. gophertunnel wurde auf Upstream `cd60f72` (enthält „Support for 1.26.70“, #563) gehoben, die lokalen Anpassungen wurden übernommen. Neu in 1.26.70 unter anderem: NetworkSettings mit SCTP-Recovery-Profil, Transfer mit optionalen UI-Optionen, VoxelShapes beim Weltstart.
 
 Version 0.1.2 behebt die Ablehnung signierter, für die Weiterleitung unbenutzter Client-Metadaten. Nur der lokale Transfer-Listener verwirft diese Felder nach Prüfung der Signatur. Die Prüfung des Mojang-Anmeldetokens, die Xbox-Live-Anforderung und der Abgleich mit der NetherNet-Identität bleiben aktiv.
 
@@ -18,12 +20,12 @@ Version 0.1.1 aktualisiert den NetherNet-Transport auf 1.0.27, verwendet eine g�
 1. Flutter lädt Favoriten über einen Android-MethodChannel. DataStore speichert den JSON-Snapshot atomar. Android meldet Zustände über einen EventChannel.
 2. Ein Kotlin-Vordergrunddienst wählt ein WLAN mit IPv4, beobachtet dessen Link-Ereignisse und hält den Multicast-Lock. Er lädt den Go-Dienst per JNI. Beim Stoppen schließt der Dienst die Session und gibt Sockets sowie Android-Ressourcen frei.
 3. [go-nethernet](https://github.com/df-mc/go-nethernet/tree/v1.0.27) beantwortet echte NetherNet-Discovery-Anfragen. Der Listener tauscht Signale über denselben UDP-Port aus. Pion stellt die WebRTC-Datenkanäle über ICE, DTLS und SCTP her. Ein auf dem Gerät gespeicherter Schlüssel signiert die Serveridentität für die SDP-Antwort. [Mojang NetherNet Onboarding](https://github.com/Mojang/bedrock-protocol-docs/blob/main/additional_docs/NetherNetOnboardingGuide.md)
-4. [gophertunnel](https://github.com/Sandertv/gophertunnel/tree/0e179fc4bb082c13e946c7d81ab1cf9f623d942c) führt Bedrock-Login, Ressourcenpaket-Aushandlung und Initialisierung durch. Anschließend schreibt und flusht QuickConnect `Transfer`. Die lokale Verbindung bleibt bis zum Client-Disconnect oder höchstens fünf Sekunden nach dem Flush offen. Das Ende der lokalen Verbindung enthält keine Information über den Erfolg des Zielbeitritts.
+4. [gophertunnel](https://github.com/Sandertv/gophertunnel/tree/cd60f72) führt Bedrock-Login, Ressourcenpaket-Aushandlung und Initialisierung durch. Anschließend schreibt und flusht QuickConnect `Transfer`. Die lokale Verbindung bleibt bis zum Client-Disconnect oder höchstens fünf Sekunden nach dem Flush offen. Das Ende der lokalen Verbindung enthält keine Information über den Erfolg des Zielbeitritts.
 5. Die Xbox baut für das Ziel eine neue Verbindung auf. Die App vermittelt nach der Übergabe keine Welt- oder Add-on-Daten.
 
 ## Lokale Anpassungen an Abhängigkeiten
 
-- `engine/third_party/gophertunnel` enthält den Bedrock-Teil der festgelegten MIT-Revision. `minecraft/protocol/login/data.go` akzeptiert auch leere LAN-Adressmetadaten und numerische NetherNet-IDs. Für Host/Port-Metadaten wird nur die Syntax geprüft, wodurch der Listener keine DNS-Abfrage für eine vom Client gemeldete Adresse ausführt. Authentifizierung und Signaturprüfungen bleiben aktiv. Der lokale Loopback-Test hat den ursprünglichen Fehler mit der numerischen ID reproduziert.
+- `engine/third_party/gophertunnel` enthält den Bedrock-Teil der MIT-Revision `cd60f72` (Upstream, 09.12.2026). Lokale Änderungen: `DiscardClientMetadata` in `listener.go`/`conn.go`, `ParseForTransfer` in `login/request.go`, Adressprüfung in `login/data.go`. Beim nächsten Minecraft-Update: Upstream-Stand holen und diese vier Dateien erneut anpassen. `minecraft/protocol/login/data.go` akzeptiert auch leere LAN-Adressmetadaten und numerische NetherNet-IDs. Für Host/Port-Metadaten wird nur die Syntax geprüft, wodurch der Listener keine DNS-Abfrage für eine vom Client gemeldete Adresse ausführt. Authentifizierung und Signaturprüfungen bleiben aktiv. Der lokale Loopback-Test hat den ursprünglichen Fehler mit der numerischen ID reproduziert.
 - `engine/third_party/anet` enthält den BSD-3-Clause-Android-Netzwerkadapter aus v0.0.5. Der IPv4-Pfad verzichtet auf die privaten IPv6-Zonen-Cache-Symbole der Go-Standardbibliothek. Das beseitigt den Android-Linkfehler mit Go 1.26.1 und lässt die Android-Interface-Ermittlung bestehen.
 
 ## Teststand
